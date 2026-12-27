@@ -24,11 +24,13 @@ impl fmt::Display for ParseError {
 
 impl std::error::Error for ParseError {}
 
+type Headers = Vec<(String, String)>;
+
 #[derive(Debug)]
 pub struct Request {
     pub method: Method,
     pub path: String,
-    pub headers: Vec<(String, String)>,
+    pub headers: Headers,
 }
 
 impl Request {
@@ -56,8 +58,10 @@ impl Request {
         ))
     }
 
-    pub fn parse(buf: &[u8]) -> Result<Request, ParseError> {
-        let (method, path, _version) = Request::parse_first_line(buf)?;
+    // fn parse_headers(buf: &[u8]) -> Result<Headers, ParseError> {}
+
+    pub fn parse(buf: Vec<u8>) -> Result<Request, ParseError> {
+        let (method, path, _version) = Request::parse_first_line(&buf)?;
 
         Ok(Request {
             method: Method::new(method),

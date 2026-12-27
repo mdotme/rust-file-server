@@ -12,7 +12,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let (mut socket, _) = listener.accept().await?;
 
         tokio::spawn(async move {
-            let mut buf = [0; 1024];
+            let mut request: Vec<u8> = vec![];
+            let mut buf = [0u8; 1024];
+            let mut prev = 0;
 
             loop {
                 let n = match socket.read(&mut buf).await {
@@ -25,7 +27,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 };
 
-                match Request::parse(&buf[0..n]) {
+                request.extend_from_slice(&buf[..n]);
+
+                if !request[prev..].windows(4).any(|w| w == b"\r\n\r\n") {
+                    prev = request.len().saturating_sub(3);
+                    continue;
+                }
+
+                match Request::parse(request) {
                     Ok(req) => {
                         println!("{:?}", req);
                         let res = format!(
@@ -38,9 +47,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Err(err) => {
                         eprintln!("Invalid HTTP request: {}", err);
                     }
-                }
+                };
 
-                // println!("{}", req);
+                break;
             }
         });
     }
