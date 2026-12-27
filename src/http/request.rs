@@ -1,5 +1,5 @@
 use core::fmt;
-use std::str::from_utf8;
+use std::str::{Lines, from_utf8};
 
 use crate::http::Method;
 
@@ -9,6 +9,8 @@ pub enum ParseError {
     MissingPath,
     MissingVersion,
     MalformedRequestLine,
+    MalformedRequest,
+    MalformedHeader,
 }
 
 impl fmt::Display for ParseError {
@@ -18,6 +20,8 @@ impl fmt::Display for ParseError {
             ParseError::MissingPath => write!(f, "path is missing"),
             ParseError::MissingVersion => write!(f, "version is missing"),
             ParseError::MalformedRequestLine => write!(f, "request line is malformed or invalid"),
+            ParseError::MalformedRequest => write!(f, "request is malformed or invalid"),
+            ParseError::MalformedHeader => write!(f, "request header is malformed or invalid"),
         }
     }
 }
@@ -34,39 +38,53 @@ pub struct Request {
 }
 
 impl Request {
-    fn parse_first_line(buf: &[u8]) -> Result<(&str, &str, &str), ParseError> {
-        let first_line = buf.iter().position(|&b| b == b'\n').unwrap_or(buf.len());
-        let Ok(first_line) = from_utf8(&buf[..first_line]) else {
-            return Err(ParseError::MalformedRequestLine);
-        };
-        let first_line_parts: Vec<&str> = first_line.split(" ").collect();
+    fn parse_first_line(line: &str) -> Result<(&str, &str, &str), ParseError> {
+        let first_line: Vec<&str> = line.split(" ").collect();
 
-        if first_line_parts.len() != 3 {
+        if first_line.len() != 3 {
             return Err(ParseError::MalformedRequestLine);
         }
 
-        let version = first_line_parts[2];
+        let version = first_line[2];
         // TODO: Lossy check we need to validate the version numbers too maybe
         if !version.starts_with("HTTP/") {
             return Err(ParseError::MissingVersion);
         }
 
-        Ok((
-            first_line_parts[0],
-            first_line_parts[1],
-            first_line_parts[2],
-        ))
+        Ok((first_line[0], first_line[1], first_line[2]))
     }
 
-    // fn parse_headers(buf: &[u8]) -> Result<Headers, ParseError> {}
+    fn parse_headers(lines: Lines) -> Result<Headers, ParseError> {
+        let mut headers: Headers = vec![];
+
+        for line in lines {
+            if let Some((key, val)) = line.split_once(':') {
+                headers.push((key.to_string(), val.trim().to_string()));
+            } else {
+                return Err(ParseError::MalformedHeader);
+            }
+        }
+
+        Ok(headers)
+    }
 
     pub fn parse(buf: Vec<u8>) -> Result<Request, ParseError> {
-        let (method, path, _version) = Request::parse_first_line(&buf)?;
+        let Ok(text) = from_utf8(&buf) else {
+            return Err(ParseError::MalformedRequest);
+        };
+        let text = text.trim();
+        let mut lines = text.lines();
+        let Some(first_line) = lines.next() else {
+            return Err(ParseError::MalformedRequestLine);
+        };
+
+        let (method, path, _version) = Request::parse_first_line(first_line)?;
+        let headers = Request::parse_headers(lines)?;
 
         Ok(Request {
             method: Method::new(method),
             path: String::from(path),
-            headers: vec![],
+            headers,
         })
     }
 }
