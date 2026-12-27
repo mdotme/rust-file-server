@@ -88,3 +88,65 @@ impl Request {
         })
     }
 }
+
+// Tests
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse() {
+        let input: Vec<u8> = Vec::from(
+            "GET / HTTP/1.1\r
+Host: localhost:7878
+User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:99.0) Gecko/20100101 Firefox/99.0
+Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+Accept-Language: en-US,en;q=0.5
+Accept-Encoding: gzip, deflate, br
+DNT: 1
+Connection: keep-alive
+Upgrade-Insecure-Requests: 1
+Sec-Fetch-Site: none
+Sec-Fetch-User: ?1
+Cache-Control: max-age=0\r\n\r\n",
+        );
+
+        let result = Request::parse(input).expect("should parse");
+        assert_eq!(result.method, Method::Get);
+        assert_eq!(result.path, "/");
+        assert_eq!(
+            result.headers.first().expect("headers should have host"),
+            &("Host".to_string(), "localhost:7878".to_string())
+        );
+    }
+
+    #[test]
+    fn rejects_missing_version() {
+        let input: Vec<u8> = Vec::from(
+            "GET /\r
+Host: localhost:7878
+Priority: u=0, i\r\n\r\n",
+        );
+
+        let result = Request::parse(input).unwrap_err();
+        assert_eq!(result, ParseError::MalformedRequestLine)
+    }
+
+    #[test]
+    fn rejects_malformed_headers() {
+        let input: Vec<u8> = Vec::from(
+            "GET / HTTP/1.1\r
+Host: localhost:7878
+Priority u=0, i\r\n\r\n",
+        );
+
+        let result = Request::parse(input).unwrap_err();
+        assert_eq!(result, ParseError::MalformedHeader)
+    }
+
+    #[test]
+    fn rejects_empty_request() {
+        let input: Vec<u8> = vec![];
+        assert!(Request::parse(input).is_err())
+    }
+}
