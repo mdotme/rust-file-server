@@ -9,7 +9,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let (socket, _) = listener.accept().await?;
 
         tokio::spawn(async move {
-            handle_connection(socket).await;
+            if let Err(err) = handle_connection(socket).await {
+                eprintln!("Encountered error while handling connection: {}", err)
+            }
         });
     }
 }

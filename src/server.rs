@@ -5,7 +5,7 @@ use tokio::{
 
 use crate::http::{Method, Request, Response, Status};
 
-pub async fn handle_connection(mut socket: TcpStream) {
+pub async fn handle_connection(mut socket: TcpStream) -> std::io::Result<()> {
     let mut request: Vec<u8> = vec![];
     let mut buf = [0u8; 1024];
     let mut prev = 0;
@@ -13,11 +13,11 @@ pub async fn handle_connection(mut socket: TcpStream) {
     loop {
         let n = match socket.read(&mut buf).await {
             // socket closed
-            Ok(0) => return,
+            Ok(0) => return Ok(()),
             Ok(n) => n,
             Err(e) => {
                 eprintln!("failed to read from socket; err = {:?}", e);
-                return;
+                return Ok(());
             }
         };
 
@@ -37,23 +37,27 @@ pub async fn handle_connection(mut socket: TcpStream) {
             ) => {
                 let contents = format!("Path: {}", req.path);
                 let mut res = Response::new(Status::Ok)
-                    .header("Content-Size", &contents.len().to_string())
+                    .header("Content-Length", &contents.len().to_string())
                     .to_head();
                 res += &contents;
 
-                socket.write_all(res.as_bytes()).await.unwrap();
+                socket.write_all(res.as_bytes()).await?;
             }
             Ok(_) => {
-                let res = Response::new(Status::NotImplemented);
-                socket.write_all(res.to_head().as_bytes()).await.unwrap();
+                let res = Response::new(Status::NotImplemented)
+                    .header("Content-Length", "0")
+                    .header("Connection", "close");
+                socket.write_all(res.to_head().as_bytes()).await?;
             }
             Err(err) => {
-                let res = Response::new(Status::BadRequest);
-                socket.write_all(res.to_head().as_bytes()).await.unwrap();
-                eprintln!("Bad HTTP Request: {}", err);
+                let res = Response::new(Status::BadRequest)
+                    .header("Content-Length", "0")
+                    .header("Connection", "close");
+                socket.write_all(res.to_head().as_bytes()).await?;
+                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, err));
             }
         };
 
-        break;
+        return Ok(());
     }
 }

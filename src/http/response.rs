@@ -88,12 +88,12 @@ mod tests {
     #[test]
     fn to_head_includes_headers() {
         let res = Response::new(Status::Ok)
-            .header("Content-Size", "99")
+            .header("Content-Length", "99")
             .header("Content-Type", "text/plain; charset=utf-8");
         assert_eq!(
             res.to_head(),
             "HTTP/1.1 200 OK\r
-Content-Size: 99\r
+Content-Length: 99\r
 Content-Type: text/plain; charset=utf-8\r\n\r\n"
         )
     }
