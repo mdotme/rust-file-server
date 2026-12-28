@@ -5,12 +5,13 @@ use tokio::{
 };
 
 use crate::{
+    config::Config,
     content_type::content_type,
     http::{Method, Request, Response, Status},
     resolve_path::resolve_path,
 };
 
-pub async fn handle_connection(mut socket: TcpStream) -> std::io::Result<()> {
+pub async fn handle_connection(mut socket: TcpStream, config: &Config) -> std::io::Result<()> {
     let mut request: Vec<u8> = vec![];
     let mut buf = [0u8; 1024];
     let mut prev = 0;
@@ -40,8 +41,8 @@ pub async fn handle_connection(mut socket: TcpStream) -> std::io::Result<()> {
                     ..
                 },
             ) => {
-                // FIX: Get root path from arguments
-                let Some(path) = resolve_path(&std::env::current_dir().unwrap(), &req.path) else {
+                let Some(path) = resolve_path(&config.root, &req.path, config.include_hidden_files)
+                else {
                     socket
                         .write_all(Response::error(Status::NotFound).as_bytes())
                         .await?;
@@ -64,14 +65,6 @@ pub async fn handle_connection(mut socket: TcpStream) -> std::io::Result<()> {
                             .await?;
                     }
                 };
-
-                let contents = format!("Path: {}", req.path);
-                let mut res = Response::new(Status::Ok)
-                    .header("Content-Length", &contents.len().to_string())
-                    .to_head();
-                res += &contents;
-
-                socket.write_all(res.as_bytes()).await?;
             }
             Ok(_) => {
                 socket

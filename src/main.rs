@@ -1,17 +1,38 @@
-use file_server::server::handle_connection;
+use std::sync::Arc;
+
+use file_server::{
+    config::{self, Command, Config},
+    server::handle_connection,
+};
 use tokio::net::TcpListener;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let listener = TcpListener::bind("127.0.0.1:7878").await?;
+    match Config::from_env() {
+        Ok(Command::Run(conf)) => {
+            let listener = TcpListener::bind(conf.bind).await?;
+            println!("Serving HTTP on {} -> {}", conf.bind, conf.root.display());
 
-    loop {
-        let (socket, _) = listener.accept().await?;
+            let conf = Arc::new(conf);
 
-        tokio::spawn(async move {
-            if let Err(err) = handle_connection(socket).await {
-                eprintln!("Encountered error while handling connection: {}", err)
+            loop {
+                let (socket, _) = listener.accept().await?;
+
+                let conf = Arc::clone(&conf);
+                tokio::spawn(async move {
+                    if let Err(err) = handle_connection(socket, &conf).await {
+                        eprintln!("Encountered error while handling connection: {}", err)
+                    }
+                });
             }
-        });
+        }
+        Ok(Command::Help) => {
+            println!("{}", config::HELP);
+            std::process::exit(0);
+        }
+        Err(e) => {
+            eprintln!("{}", e);
+            std::process::exit(1)
+        }
     }
 }
