@@ -1,7 +1,7 @@
 use std::{net::SocketAddr, path::PathBuf};
 
 pub const HELP: &str = "\
-usage: file_server [OPTIONS] <DIR>
+usage: file-server [OPTIONS] <DIR>
 
 Serve the files in DIR over HTTP. Requests are mapped onto DIR,
 and a directory request falls back to its index.html.
@@ -15,9 +15,9 @@ Options:
   -h, --help               print this help
 
 Examples:
-  file_server ./public
-  file_server --bind 0.0.0.0:8000 ./public
-  file_server --include-hidden-files ~/uploads";
+  file-server ./public
+  file-server --bind 0.0.0.0:8000 ./public
+  file-server --include-hidden-files ~/uploads";
 
 #[derive(Debug)]
 pub struct Config {
@@ -44,21 +44,17 @@ impl Config {
                 }
                 // --help
                 "--help" | "-h" => return Ok(Command::Help),
-                // --bind & --bind=<addr>
-                other if other.starts_with("--bind") => {
-                    let addr: String = if let Some(rest) = arg.strip_prefix("--bind=") {
-                        rest.to_string()
-                    } else {
-                        args.next().ok_or_else(|| {
-                            "--bind requires an address, e.g. --bind 127.0.0.1:7878".to_string()
-                        })?
-                    };
+                // --bind <addr>
+                "--bind" => {
+                    let addr = args.next().ok_or_else(|| {
+                        "--bind requires an address, e.g. --bind 127.0.0.1:7878".to_string()
+                    })?;
 
-                    println!("{addr}");
-
-                    bind = addr
-                        .parse()
-                        .map_err(|_| format!("invalid bind address: {addr}"))?;
+                    bind = Config::parse_bind(&addr)?;
+                }
+                // --bind=<addr>
+                other if other.starts_with("--bind=") => {
+                    bind = Config::parse_bind(&other["--bind=".len()..])?;
                 }
                 // Any other unkown flags
                 other if other.starts_with('-') => {
@@ -88,6 +84,11 @@ impl Config {
             bind,
             include_hidden_files,
         }))
+    }
+
+    fn parse_bind(addr: &str) -> Result<SocketAddr, String> {
+        addr.parse()
+            .map_err(|_| format!("invalid bind address: {addr}"))
     }
 }
 
@@ -133,6 +134,12 @@ mod tests {
     fn bind_accepts_equals_form() {
         let conf = run(&["--bind=0.0.0.0:8000", "."]).unwrap();
         assert_eq!(conf.bind, "0.0.0.0:8000".parse().unwrap());
+    }
+
+    #[test]
+    fn bind_typo_is_unknown_option() {
+        let err = run(&[".", "--bindfoo", "0.0.0.0:8000"]).unwrap_err();
+        assert!(err.contains("unknown option"));
     }
 
     #[test]
