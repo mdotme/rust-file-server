@@ -3,7 +3,7 @@ use tokio::{
     net::TcpStream,
 };
 
-use crate::http::Request;
+use crate::http::{Method, Request, Response, Status};
 
 pub async fn handle_connection(mut socket: TcpStream) {
     let mut request: Vec<u8> = vec![];
@@ -29,17 +29,28 @@ pub async fn handle_connection(mut socket: TcpStream) {
         }
 
         match Request::parse(request) {
-            Ok(req) => {
-                println!("{:?}", req);
-                let res = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{}",
-                    req.path.len(),
-                    req.path
-                );
+            Ok(
+                req @ Request {
+                    method: Method::Get,
+                    ..
+                },
+            ) => {
+                let contents = format!("Path: {}", req.path);
+                let mut res = Response::new(Status::Ok)
+                    .header("Content-Size", &contents.len().to_string())
+                    .to_head();
+                res += &contents;
+
                 socket.write_all(res.as_bytes()).await.unwrap();
             }
+            Ok(_) => {
+                let res = Response::new(Status::NotImplemented);
+                socket.write_all(res.to_head().as_bytes()).await.unwrap();
+            }
             Err(err) => {
-                eprintln!("Invalid HTTP request: {}", err);
+                let res = Response::new(Status::BadRequest);
+                socket.write_all(res.to_head().as_bytes()).await.unwrap();
+                eprintln!("Bad HTTP Request: {}", err);
             }
         };
 

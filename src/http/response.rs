@@ -39,6 +39,7 @@ pub enum Status {
     // 200-
     Ok,
     // 400-
+    BadRequest,
     NotFound,
     // 500-
     NotImplemented,
@@ -48,6 +49,7 @@ impl Status {
     pub fn code(&self) -> u16 {
         match self {
             Status::Ok => 200,
+            Status::BadRequest => 400,
             Status::NotFound => 404,
             Status::NotImplemented => 501,
         }
@@ -56,6 +58,7 @@ impl Status {
     pub fn message(&self) -> &'static str {
         match self {
             Status::Ok => "OK",
+            Status::BadRequest => "Bad Request",
             Status::NotFound => "Not Found",
             Status::NotImplemented => "Not Implemented",
         }
