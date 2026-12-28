@@ -32,6 +32,13 @@ impl Response {
         res.push_str("\r\n");
         res
     }
+
+    pub fn error(status: Status) -> String {
+        Response::new(status)
+            .header("Content-Length", "0")
+            .header("Connection", "close")
+            .to_head()
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -95,6 +102,17 @@ mod tests {
             "HTTP/1.1 200 OK\r
 Content-Length: 99\r
 Content-Type: text/plain; charset=utf-8\r\n\r\n"
+        )
+    }
+
+    #[test]
+    fn error_default_headeres() {
+        let res = Response::error(Status::BadRequest);
+        assert_eq!(
+            res,
+            "HTTP/1.1 400 Bad Request\r
+Content-Length: 0\r
+Connection: close\r\n\r\n"
         )
     }
 

@@ -1,9 +1,14 @@
 use tokio::{
+    fs::File,
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
 };
 
-use crate::http::{Method, Request, Response, Status};
+use crate::{
+    content_type::content_type,
+    http::{Method, Request, Response, Status},
+    resolve_path::resolve_path,
+};
 
 pub async fn handle_connection(mut socket: TcpStream) -> std::io::Result<()> {
     let mut request: Vec<u8> = vec![];
@@ -35,6 +40,31 @@ pub async fn handle_connection(mut socket: TcpStream) -> std::io::Result<()> {
                     ..
                 },
             ) => {
+                // FIX: Get root path from arguments
+                let Some(path) = resolve_path(&std::env::current_dir().unwrap(), &req.path) else {
+                    socket
+                        .write_all(Response::error(Status::NotFound).as_bytes())
+                        .await?;
+                    return Ok(());
+                };
+
+                match File::open(&path).await {
+                    Ok(mut file) => {
+                        let len = file.metadata().await?.len();
+                        let res = Response::new(Status::Ok)
+                            .header("Content-Length", &len.to_string())
+                            .header("Content-Type", content_type(&path))
+                            .header("Connection", "close");
+                        socket.write_all(res.to_head().as_bytes()).await?;
+                        tokio::io::copy(&mut file, &mut socket).await?;
+                    }
+                    Err(_) => {
+                        socket
+                            .write_all(Response::error(Status::NotFound).as_bytes())
+                            .await?;
+                    }
+                };
+
                 let contents = format!("Path: {}", req.path);
                 let mut res = Response::new(Status::Ok)
                     .header("Content-Length", &contents.len().to_string())
@@ -44,16 +74,14 @@ pub async fn handle_connection(mut socket: TcpStream) -> std::io::Result<()> {
                 socket.write_all(res.as_bytes()).await?;
             }
             Ok(_) => {
-                let res = Response::new(Status::NotImplemented)
-                    .header("Content-Length", "0")
-                    .header("Connection", "close");
-                socket.write_all(res.to_head().as_bytes()).await?;
+                socket
+                    .write_all(Response::error(Status::NotImplemented).as_bytes())
+                    .await?;
             }
             Err(err) => {
-                let res = Response::new(Status::BadRequest)
-                    .header("Content-Length", "0")
-                    .header("Connection", "close");
-                socket.write_all(res.to_head().as_bytes()).await?;
+                socket
+                    .write_all(Response::error(Status::BadRequest).as_bytes())
+                    .await?;
                 return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, err));
             }
         };
